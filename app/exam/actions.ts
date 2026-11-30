@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
+export interface ExamActionState {
+  error?: string;
+}
+
 const VALID_FORMASI = new Set([
   "UMUM",
   "CUM_LAUDE",
@@ -14,14 +18,16 @@ const VALID_FORMASI = new Set([
   "DAERAH_TERTINGGAL",
 ]);
 
-export async function startTryoutAction(formData: FormData) {
-  const packageId = String(formData.get("package_id") ?? "").trim();
-  const rawFormasi = String(formData.get("formasi") ?? "UMUM").trim();
-  const formasi = VALID_FORMASI.has(rawFormasi) ? rawFormasi : "UMUM";
+const VALID_KATEGORI = new Set(["TWK", "TIU", "TKP"]);
 
-  if (!packageId) {
-    redirect("/dashboard");
-  }
+export async function startTryoutSkdAction(
+  _prevState: ExamActionState,
+  formData: FormData,
+): Promise<ExamActionState> {
+  const rawFormasi = String(formData.get("formasi") ?? "UMUM")
+    .trim()
+    .toUpperCase();
+  const formasi = VALID_FORMASI.has(rawFormasi) ? rawFormasi : "UMUM";
 
   const supabase = await createClient();
   const {
@@ -32,45 +38,77 @@ export async function startTryoutAction(formData: FormData) {
     redirect("/login");
   }
 
-  const { data: existingSession } = await supabase
-    .from("tryout_sessions")
-    .select("id")
-    .eq("user_id", user.id)
-    .eq("package_id", packageId)
-    .eq("status", "berlangsung")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("create_tryout_skd_session", {
+    p_formasi: formasi,
+  });
 
-  if (existingSession?.id) {
-    redirect(`/exam/${existingSession.id}`);
+  if (error) {
+    return { error: error.message };
   }
 
-  const { data: newSession, error } = await supabase
-    .from("tryout_sessions")
-    .insert({
-      user_id: user.id,
-      package_id: packageId,
-      formasi,
-      status: "berlangsung",
-      skor_twk: 0,
-      skor_tiu: 0,
-      skor_tkp: 0,
-      total_skor: 0,
-      lulus_pg: false,
-    })
-    .select("id")
-    .single();
+  const sessionId =
+    data && typeof data === "object" && "session_id" in data
+      ? String((data as { session_id: string }).session_id)
+      : "";
 
-  if (error || !newSession) {
-    throw new Error(error?.message || "Gagal memulai sesi tryout.");
+  if (!sessionId) {
+    return { error: "Gagal membuat sesi Tryout SKD. Silakan coba lagi." };
   }
 
-  redirect(`/exam/${newSession.id}`);
+  revalidatePath("/dashboard");
+  redirect(`/exam/${sessionId}`);
+}
+
+export async function startPracticeAction(
+  _prevState: ExamActionState,
+  formData: FormData,
+): Promise<ExamActionState> {
+  const rawKategori = String(formData.get("kategori") ?? "")
+    .trim()
+    .toUpperCase();
+  const rawSubMateri = String(formData.get("sub_materi") ?? "").trim();
+  const rawLimit = Number.parseInt(String(formData.get("limit") ?? "10"), 10);
+
+  if (!VALID_KATEGORI.has(rawKategori)) {
+    return { error: "Kategori soal tidak valid." };
+  }
+
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 10;
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  const { data, error } = await supabase.rpc("create_practice_session", {
+    p_kategori: rawKategori,
+    p_sub_materi: rawSubMateri || null,
+    p_limit: limit,
+  });
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  const sessionId =
+    data && typeof data === "object" && "session_id" in data
+      ? String((data as { session_id: string }).session_id)
+      : "";
+
+  if (!sessionId) {
+    return { error: "Gagal membuat sesi latihan. Silakan coba lagi." };
+  }
+
+  revalidatePath("/dashboard");
+  redirect(`/exam/${sessionId}`);
 }
 
 export async function finishTryoutAction(
-  sessionId: string
+  sessionId: string,
 ): Promise<{ error?: string }> {
   const supabase = await createClient();
   const {

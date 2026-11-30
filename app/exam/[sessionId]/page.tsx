@@ -8,6 +8,10 @@ import {
   type OptionKey,
   type SavedAnswerState,
 } from "@/components/exam/cat-workspace";
+import {
+  PracticeWorkspace,
+  type PracticeFeedback,
+} from "@/components/exam/practice-workspace";
 
 async function ExamContent({
   params,
@@ -29,7 +33,7 @@ async function ExamContent({
   // 1. Ambil data sesi ujian milik user ini
   const { data: session, error: sessionError } = await supabase
     .from("tryout_sessions")
-    .select("id, package_id, formasi, waktu_mulai, status")
+    .select("id, mode, judul_sesi, formasi, durasi_menit, waktu_mulai, status")
     .eq("id", sessionId)
     .eq("user_id", user.id)
     .single();
@@ -38,30 +42,19 @@ async function ExamContent({
     redirect("/dashboard");
   }
 
-  // Jika sesi sudah selesai, arahkan ke halaman hasil (akan dibangun di Tahap 10)
   if (session.status === "selesai") {
     redirect(`/exam/${session.id}/result`);
   }
 
-  // 2. Ambil paket, profil, soal publik (tanpa kunci), & jawaban tersimpan secara paralel
+  // 2. Ambil profil, daftar soal sesi (tanpa kunci), & jawaban tersimpan secara paralel
   const [
-    { data: pkg },
     { data: profile },
     { data: questionsRaw, error: questionsError },
     { data: savedAnswersRaw },
   ] = await Promise.all([
-    supabase
-      .from("packages")
-      .select("id, judul, durasi_menit")
-      .eq("id", session.package_id)
-      .single(),
-    supabase
-      .from("profiles")
-      .select("nama_lengkap")
-      .eq("id", user.id)
-      .single(),
-    supabase.rpc("get_package_questions_public", {
-      p_package_id: session.package_id,
+    supabase.from("profiles").select("nama_lengkap").eq("id", user.id).single(),
+    supabase.rpc("get_session_questions_public", {
+      p_session_id: session.id,
     }),
     supabase
       .from("user_answers")
@@ -69,13 +62,57 @@ async function ExamContent({
       .eq("session_id", session.id),
   ]);
 
-  if (questionsError || !pkg) {
+  if (questionsError) {
     redirect("/dashboard");
   }
 
   const questions = (questionsRaw ?? []) as CatPublicQuestion[];
-  const initialAnswers: Record<string, SavedAnswerState> = {};
+  const participantName =
+    profile?.nama_lengkap ||
+    (user.user_metadata?.nama_lengkap as string | undefined) ||
+    user.email ||
+    "Peserta";
 
+  // MODE 1: LATIHAN PEMBAHASAN INSTAN
+  if (session.mode === "LATIHAN_INSTAN") {
+    const answeredRows = (savedAnswersRaw ?? []).filter(
+      (r) => typeof r.jawaban_dipilih === "string" && r.jawaban_dipilih.trim(),
+    );
+
+    // Pulihkan pembahasan instan untuk soal yang sudah dijawab sebelumnya (jika user refresh)
+    const feedbackPairs = await Promise.all(
+      answeredRows.map(async (row) => {
+        const { data } = await supabase.rpc("check_practice_answer", {
+          p_session_id: session.id,
+          p_question_id: row.question_id,
+          p_jawaban: row.jawaban_dipilih,
+        });
+        return data
+          ? ([row.question_id, data as PracticeFeedback] as const)
+          : null;
+      }),
+    );
+
+    const initialFeedbacks: Record<string, PracticeFeedback> = {};
+    for (const pair of feedbackPairs) {
+      if (pair) {
+        initialFeedbacks[pair[0]] = pair[1];
+      }
+    }
+
+    return (
+      <PracticeWorkspace
+        sessionId={session.id}
+        sessionTitle={session.judul_sesi}
+        participantName={participantName}
+        questions={questions}
+        initialFeedbacks={initialFeedbacks}
+      />
+    );
+  }
+
+  // MODE 2: TRYOUT SKD CAT (DENGAN TIMER)
+  const initialAnswers: Record<string, SavedAnswerState> = {};
   for (const row of savedAnswersRaw ?? []) {
     initialAnswers[row.question_id] = {
       jawaban_dipilih: (row.jawaban_dipilih as OptionKey | null) ?? null,
@@ -83,20 +120,14 @@ async function ExamContent({
     };
   }
 
-  const participantName =
-    profile?.nama_lengkap ||
-    (user.user_metadata?.nama_lengkap as string | undefined) ||
-    user.email ||
-    "Peserta";
-
   return (
     <CatWorkspace
       sessionId={session.id}
-      packageTitle={pkg.judul}
+      sessionTitle={session.judul_sesi}
       formasi={session.formasi}
       participantName={participantName}
       waktuMulaiIso={session.waktu_mulai}
-      durasiMenit={pkg.durasi_menit}
+      durasiMenit={session.durasi_menit || 100}
       questions={questions}
       initialAnswers={initialAnswers}
     />
@@ -112,7 +143,7 @@ export default function ExamSessionPage({
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-          Menyiapkan ruang ujian CAT...
+          Menyiapkan ruang ujian...
         </div>
       }
     >

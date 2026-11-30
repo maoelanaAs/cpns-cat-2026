@@ -17,7 +17,6 @@ export interface CatQuestionOption {
 
 export interface CatPublicQuestion {
   id: string;
-  package_id: string;
   nomor_urut: number;
   kategori: "TWK" | "TIU" | "TKP";
   sub_materi: string;
@@ -33,7 +32,7 @@ export interface SavedAnswerState {
 
 interface CatWorkspaceProps {
   sessionId: string;
-  packageTitle: string;
+  sessionTitle: string;
   formasi: string;
   participantName: string;
   waktuMulaiIso: string;
@@ -57,7 +56,7 @@ function formatCountdown(totalSeconds: number): string {
 
 export function CatWorkspace({
   sessionId,
-  packageTitle,
+  sessionTitle,
   formasi,
   participantName,
   waktuMulaiIso,
@@ -83,7 +82,7 @@ export function CatWorkspace({
   }, [waktuMulaiIso, durasiMenit]);
 
   const [remainingSeconds, setRemainingSeconds] = useState<number>(() =>
-    Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000))
+    Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000)),
   );
 
   useEffect(() => {
@@ -135,7 +134,7 @@ export function CatWorkspace({
 
   async function persistAnswer(
     questionId: string,
-    nextState: SavedAnswerState
+    nextState: SavedAnswerState,
   ) {
     if (isTimeUp || isSubmitting) return;
 
@@ -155,7 +154,7 @@ export function CatWorkspace({
         poin_diperoleh: 0,
         updated_at: new Date().toISOString(),
       },
-      { onConflict: "session_id,question_id" }
+      { onConflict: "session_id,question_id" },
     );
 
     if (error) {
@@ -185,7 +184,7 @@ export function CatWorkspace({
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Paket ini belum memiliki soal atau sesi tidak valid.
+              Sesi ini belum memiliki soal atau sudah tidak valid.
             </p>
             <Link href="/dashboard">
               <Button>Kembali ke Dashboard</Button>
@@ -237,7 +236,7 @@ export function CatWorkspace({
               </Badge>
             </div>
             <h1 className="truncate text-sm font-bold sm:text-base">
-              {packageTitle}
+              {sessionTitle}
             </h1>
             <p className="text-xs text-muted-foreground">
               Peserta: {participantName}
@@ -381,7 +380,9 @@ export function CatWorkspace({
                     }
                     onClick={handleToggleRagu}
                   >
-                    {currentAnswer.ragu_ragu ? "✓ Ragu-ragu" : "Tandai Ragu-ragu"}
+                    {currentAnswer.ragu_ragu
+                      ? "✓ Ragu-ragu"
+                      : "Tandai Ragu-ragu"}
                   </Button>
 
                   {currentAnswer.jawaban_dipilih && (
@@ -411,7 +412,7 @@ export function CatWorkspace({
                     type="button"
                     onClick={() =>
                       setCurrentIndex((prev) =>
-                        Math.min(questions.length - 1, prev + 1)
+                        Math.min(questions.length - 1, prev + 1),
                       )
                     }
                   >
@@ -518,9 +519,7 @@ export function CatWorkspace({
           <Card className="w-full max-w-md shadow-lg">
             <CardHeader>
               <CardTitle>
-                {isTimeUp
-                  ? "Waktu Ujian Habis"
-                  : "Konfirmasi Selesai Ujian"}
+                {isTimeUp ? "Waktu Ujian Habis" : "Konfirmasi Selesai Ujian"}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -547,9 +546,8 @@ export function CatWorkspace({
 
               {stats.belumDijawab + stats.ragu > 0 && !isTimeUp && (
                 <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
-                  Masih ada{" "}
-                  <strong>{stats.belumDijawab} soal kosong</strong> dan{" "}
-                  <strong>{stats.ragu} soal ragu-ragu</strong>. Yakin ingin
+                  Masih ada <strong>{stats.belumDijawab} soal kosong</strong>{" "}
+                  dan <strong>{stats.ragu} soal ragu-ragu</strong>. Yakin ingin
                   mengumpulkan sekarang?
                 </div>
               )}
