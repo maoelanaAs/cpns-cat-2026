@@ -29,11 +29,6 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
-  // Memvalidasi token user ke server Supabase Auth
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
   const pathname = request.nextUrl.pathname;
   const isProtectedRoute =
     pathname.startsWith("/dashboard") ||
@@ -41,6 +36,30 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/admin");
   const isAuthRoute =
     pathname.startsWith("/login") || pathname.startsWith("/register");
+
+  // Lewati validasi ke Supabase Auth pada halaman publik (mis. landing page "/")
+  if (!isProtectedRoute && !isAuthRoute) {
+    return supabaseResponse;
+  }
+
+  // Fast-path: jika belum ada cookie sesi Supabase, hindari hit API Auth
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((cookie) => cookie.name.startsWith("sb-"));
+
+  if (!hasAuthCookie) {
+    if (isProtectedRoute) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      return NextResponse.redirect(url);
+    }
+    return supabaseResponse;
+  }
+
+  // Memvalidasi token user ke server Supabase Auth
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
   // Belum login tapi mencoba masuk ke halaman ujian/dashboard
   if (!user && isProtectedRoute) {

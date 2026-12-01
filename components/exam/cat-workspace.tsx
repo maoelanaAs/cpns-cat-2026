@@ -138,6 +138,15 @@ export function CatWorkspace({
   ) {
     if (isTimeUp || isSubmitting) return;
 
+    const prevState = answers[questionId];
+    if (
+      prevState &&
+      prevState.jawaban_dipilih === nextState.jawaban_dipilih &&
+      prevState.ragu_ragu === nextState.ragu_ragu
+    ) {
+      return;
+    }
+
     setAnswers((prev) => ({
       ...prev,
       [questionId]: nextState,

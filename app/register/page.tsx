@@ -20,7 +20,7 @@ const initialState: AuthActionState = {};
 export default function RegisterPage() {
   const [state, formAction, isPending] = useActionState(
     registerAction,
-    initialState
+    initialState,
   );
 
   return (
@@ -30,7 +30,9 @@ export default function RegisterPage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-primary">
             Simulasi CAT CPNS 2026
           </p>
-          <CardTitle className="text-2xl font-bold">Daftar Peserta Baru</CardTitle>
+          <CardTitle className="text-2xl font-bold">
+            Daftar Peserta Baru
+          </CardTitle>
           <CardDescription>
             Buat akun gratis untuk mulai latihan SKD TWK, TIU, dan TKP.
           </CardDescription>

@@ -20,7 +20,7 @@ const initialState: AuthActionState = {};
 export default function LoginPage() {
   const [state, formAction, isPending] = useActionState(
     loginAction,
-    initialState
+    initialState,
   );
 
   return (

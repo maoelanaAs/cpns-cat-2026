@@ -79,24 +79,41 @@ async function ExamContent({
       (r) => typeof r.jawaban_dipilih === "string" && r.jawaban_dipilih.trim(),
     );
 
-    // Pulihkan pembahasan instan untuk soal yang sudah dijawab sebelumnya (jika user refresh)
-    const feedbackPairs = await Promise.all(
-      answeredRows.map(async (row) => {
-        const { data } = await supabase.rpc("check_practice_answer", {
-          p_session_id: session.id,
-          p_question_id: row.question_id,
-          p_jawaban: row.jawaban_dipilih,
-        });
-        return data
-          ? ([row.question_id, data as PracticeFeedback] as const)
-          : null;
-      }),
-    );
-
     const initialFeedbacks: Record<string, PracticeFeedback> = {};
-    for (const pair of feedbackPairs) {
-      if (pair) {
-        initialFeedbacks[pair[0]] = pair[1];
+
+    if (answeredRows.length > 0) {
+      // Ambil seluruh pembahasan dalam 1x RPC read-only (hemat request & bebas write)
+      const { data: batchFeedbacks, error: batchError } = await supabase.rpc(
+        "get_practice_feedbacks",
+        { p_session_id: session.id },
+      );
+
+      if (!batchError && Array.isArray(batchFeedbacks)) {
+        for (const item of batchFeedbacks as PracticeFeedback[]) {
+          if (item?.question_id) {
+            initialFeedbacks[item.question_id] = item;
+          }
+        }
+      } else if (batchError?.code === "PGRST202") {
+        // Fallback sementara jika 06_efficiency_rpc.sql belum dijalankan di Supabase
+        const feedbackPairs = await Promise.all(
+          answeredRows.map(async (row) => {
+            const { data } = await supabase.rpc("check_practice_answer", {
+              p_session_id: session.id,
+              p_question_id: row.question_id,
+              p_jawaban: row.jawaban_dipilih,
+            });
+            return data
+              ? ([row.question_id, data as PracticeFeedback] as const)
+              : null;
+          }),
+        );
+
+        for (const pair of feedbackPairs) {
+          if (pair) {
+            initialFeedbacks[pair[0]] = pair[1];
+          }
+        }
       }
     }
 
@@ -107,7 +124,7 @@ async function ExamContent({
         participantName={participantName}
         questions={questions}
         initialFeedbacks={initialFeedbacks}
-      />
+          />
     );
   }
 

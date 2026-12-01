@@ -11,7 +11,7 @@ export interface AuthActionState {
 
 export async function loginAction(
   _prevState: AuthActionState,
-  formData: FormData
+  formData: FormData,
 ): Promise<AuthActionState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
@@ -45,7 +45,7 @@ export async function loginAction(
 
 export async function registerAction(
   _prevState: AuthActionState,
-  formData: FormData
+  formData: FormData,
 ): Promise<AuthActionState> {
   const namaLengkap = String(formData.get("nama_lengkap") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim();
